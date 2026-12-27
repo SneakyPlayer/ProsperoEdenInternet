@@ -1,0 +1,16 @@
+diff --git a/src/core/internal_network/network.cpp b/src/core/internal_network/network.cpp
+index 01d37fb..164dcab 100644
+--- a/src/core/internal_network/network.cpp
++++ b/src/core/internal_network/network.cpp
+@@ -251,6 +251,11 @@ linger MakeLinger(bool enable, u32 linger_value) {
+ }
+ 
+ bool EnableNonBlock(int fd, bool enable) {
++#ifdef __PROSPERO__
++    // A sandboxed title's libc refuses fcntl on sockets: use the console's own option (SO_NBIO).
++    const int on = enable ? 1 : 0;
++    return setsockopt(fd, SOL_SOCKET, 0x1200, &on, sizeof(on)) == 0;
++#endif
+     int flags = fcntl(fd, F_GETFL);
+     if (flags == -1) {
+         return false;
