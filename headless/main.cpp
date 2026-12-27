@@ -1354,6 +1354,9 @@ int main(int argc, char** argv) {
 #endif
         Settings::values.sink_id = Settings::AudioEngine::Null;
         Settings::values.use_multi_core = true;
+        // Eden starts in airplane mode: a game then cannot open a TCP socket and is told there is
+        // no connection, which breaks online mods. Nintendo's host names stay blocked (sfdnsres).
+        Settings::values.airplane_mode.SetValue(false);
         // A game's library applets (its error dialog, profile picker, amiibo screen, Mii editor,
         // manual, album...) are Eden's built-in ones. Eden's defaults start several of them from
         // the firmware as a second guest program. Nothing can operate those here, and the error
