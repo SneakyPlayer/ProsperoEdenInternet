@@ -917,6 +917,34 @@ bool EdenServices::rename_profile(int index, int step) {
     return true;
 }
 
+std::optional<std::string> EdenServices::profile_name_text(const std::string& initial,
+                                                           const std::atomic<bool>& stop) {
+    Eden::TextRequest request;
+    request.title = u"Profile name";
+    request.initial = Common::UTF8ToUTF16(initial);
+    request.max_length = Eden::Profiles::kNameBytes - 1;
+    const auto answer = Eden::AskSystemKeyboard(request, stop);
+    if (answer.outcome == Eden::TextOutcome::unavailable)
+        throw std::runtime_error("The system keyboard is unavailable");
+    if (answer.outcome != Eden::TextOutcome::accepted) return std::nullopt;
+    return Common::UTF16ToUTF8(answer.text);
+}
+
+bool EdenServices::set_profile_name(int index, const std::string& text) {
+    auto list = Eden::Profiles::Read();
+    if (index < 0 || index >= static_cast<int>(list.size())) return false;
+    const auto first = text.find_first_not_of(' ');
+    if (first == std::string::npos) return false;
+    // The file holds 31 bytes: a longer name is cut at a whole character.
+    const std::string name = Eden::Profiles::FitName(text.substr(first, text.find_last_not_of(' ') - first + 1));
+    for (std::size_t at = 0; at < list.size(); ++at)
+        if (at != static_cast<std::size_t>(index) && list[at].name == name) return false;
+    list[static_cast<std::size_t>(index)].name = name;
+    if (!Eden::Profiles::Write(list)) return false;
+    KeepSaveSyncFile(list);
+    return true;
+}
+
 bool EdenServices::remove_profile(int index) {
     const auto who = Eden::Profiles::Resolve(user_);
     auto list = who.profiles;
