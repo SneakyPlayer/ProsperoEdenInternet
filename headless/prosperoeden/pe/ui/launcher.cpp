@@ -66,6 +66,8 @@ Launcher::~Launcher()
     if (room_edit_.valid()) room_edit_.wait();
     seed_edit_stop_ = true;
     if (seed_edit_.valid()) seed_edit_.wait();
+    profile_edit_stop_ = true;
+    if (profile_edit_.valid()) profile_edit_.wait();
     // The game list may still be reading; it uses the services this launcher was given.
     if (scan_.valid())
         scan_.wait();
@@ -336,6 +338,7 @@ void Launcher::update(float dt)
     poll_pairing(dt);
     refresh_sync_setup(dt);
     update_multiplayer();
+    update_profiles();
     update_game_options();
     update_controllers(dt);
     transition_.update(dt);

@@ -608,6 +608,17 @@ class Services
     {
         return false;
     }
+    // Asks for a profile's name on the system keyboard, starting from the one it has. Nothing
+    // when the keyboard was cancelled. Throws when the keyboard cannot be opened.
+    virtual std::optional<std::string> profile_name_text(const std::string&, const std::atomic<bool>&)
+    {
+        return std::nullopt;
+    }
+    // Gives a profile the name typed. False: empty, another profile's, or it could not be saved.
+    virtual bool set_profile_name(int, const std::string&)
+    {
+        return false;
+    }
     // Takes a profile off the list; its save data stays on the console. Not the one playing.
     virtual bool remove_profile(int)
     {

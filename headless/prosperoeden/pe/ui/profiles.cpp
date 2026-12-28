@@ -61,8 +61,39 @@ void Launcher::open_profiles()
     cue(Cue::modal_open);
 }
 
+void Launcher::update_profiles()
+{
+    if (!profile_edit_.valid() || profile_edit_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
+        return;
+    std::optional<std::string> name;
+    try
+    {
+        name = profile_edit_.get();
+    }
+    catch (const std::exception &)
+    {
+        say(tr("The keyboard could not be opened."), true);
+        cue(Cue::error);
+        return;
+    }
+    if (!name || profile_edit_stop_)
+        return;
+    if (!services_.set_profile_name(profile_edit_row_, *name))
+    {
+        say(tr("Could not save. Please try again."), true);
+        cue(Cue::error);
+        return;
+    }
+    read_profiles();
+    message_.clear();
+    cue(Cue::toggle);
+}
+
 void Launcher::press_profiles(Key key)
 {
+    // The keyboard has the controller while it is open.
+    if (profile_edit_.valid())
+        return;
     const int count = static_cast<int>(profiles_.size());
     const int row = std::clamp(profile_rows_.selected, 0, std::max(profile_row_count() - 1, 0));
     const bool on_profile = row < count;
@@ -96,7 +127,7 @@ void Launcher::press_profiles(Key key)
             }
             read_profiles();
             profile_rows_.reset(profile_row_count(), added);
-            say(tr("Added. Cross plays as this profile; left and right change its name."));
+            message_.clear();
             cue(Cue::toggle);
             return;
         }
@@ -125,19 +156,22 @@ void Launcher::press_profiles(Key key)
         say(fill(tr("Playing as {0}"), {playing_}));
         cue(Cue::toggle);
         return;
-    case Key::left:
-    case Key::right:
+    case Key::triangle:
         if (!on_profile)
             return;
-        if (!services_.rename_profile(row, key == Key::right ? 1 : -1))
+        profile_edit_row_ = row;
+        profile_edit_stop_ = false;
+        try
         {
-            say(tr("Could not save. Please try again."), true);
-            cue(Cue::error);
-            return;
+            profile_edit_ = std::async(std::launch::async,
+                                       [this, name = profiles_[static_cast<std::size_t>(row)].name]
+                                       { return services_.profile_name_text(name, profile_edit_stop_); });
         }
-        read_profiles();
-        message_.clear();
-        cue(Cue::toggle);
+        catch (const std::exception &)
+        {
+            say(tr("The keyboard could not be opened."), true);
+            cue(Cue::error);
+        }
         return;
     case Key::square:
         if (!on_profile)
@@ -240,7 +274,7 @@ void Launcher::draw_profiles(Canvas &c, float open)
     else
     {
         static constexpr Hint kHintsRow[] = {{Pad::cross, TR("Play as")},
-                                             {Pad::leftright, TR("Rename")},
+                                             {Pad::triangle, TR("Rename")},
                                              {Pad::square, TR("Remove")},
                                              {Pad::circle, TR("Back")}};
         draw_menu_hints(c, kHintsRow, 4, 592.0f, kHints, th().copy, 736.0f);

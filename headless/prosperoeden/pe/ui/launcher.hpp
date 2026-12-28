@@ -262,6 +262,7 @@ class Launcher
     int profile_row_count() const;
     void open_profiles();
     void press_profiles(Key key);
+    void update_profiles(); // takes the name typed on the keyboard
     void draw_profiles(Canvas &c, float open);
     void open_mapping(bool for_game);
     void press_mapping(Key key);
@@ -546,6 +547,9 @@ class Launcher
     std::string playing_;           // the one games start as
     ListView profile_rows_;
     int profile_remove_ = -1;       // the row Square was pressed on once (asked twice)
+    int profile_edit_row_ = 0;      // the profile being renamed
+    std::atomic<bool> profile_edit_stop_{false};
+    std::future<std::optional<std::string>> profile_edit_; // the keyboard, while it is open
 
     // game files
     std::string browse_dir_;
