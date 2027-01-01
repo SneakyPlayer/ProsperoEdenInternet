@@ -156,6 +156,21 @@ void Launcher::press_profiles(Key key)
         say(fill(tr("Playing as {0}"), {playing_}));
         cue(Cue::toggle);
         return;
+    case Key::left:
+    case Key::right: {
+        if (!on_profile)
+            return;
+        const auto picture = services_.change_profile_picture(row, key == Key::left ? -1 : 1);
+        if (!picture)
+        {
+            say("No picture: put .jpg files in /data/prosperoeden/avatars", true);
+            cue(Cue::error);
+            return;
+        }
+        say(picture->empty() ? std::string{"Picture: default"} : "Picture: " + *picture);
+        cue(Cue::toggle);
+        return;
+    }
     case Key::triangle:
         if (!on_profile)
             return;
@@ -274,10 +289,11 @@ void Launcher::draw_profiles(Canvas &c, float open)
     else
     {
         static constexpr Hint kHintsRow[] = {{Pad::cross, TR("Play as")},
+                                             {Pad::leftright, "Photo"},
                                              {Pad::triangle, TR("Rename")},
                                              {Pad::square, TR("Remove")},
                                              {Pad::circle, TR("Back")}};
-        draw_menu_hints(c, kHintsRow, 4, 592.0f, kHints, th().copy, 736.0f);
+        draw_menu_hints(c, kHintsRow, 5, 592.0f, kHints, th().copy, 736.0f);
     }
     list.pop_transform();
     list.pop_opacity();

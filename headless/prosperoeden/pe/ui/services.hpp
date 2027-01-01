@@ -619,6 +619,13 @@ class Services
     {
         return false;
     }
+    // Gives a profile the picture before or after its own among the avatars folder's JPEG files
+    // (the default picture included). Returns what it now has ("" for the default), or nothing
+    // when there is no picture to choose or it could not be saved.
+    virtual std::optional<std::string> change_profile_picture(int, int)
+    {
+        return std::nullopt;
+    }
     // Takes a profile off the list; its save data stays on the console. Not the one playing.
     virtual bool remove_profile(int)
     {
