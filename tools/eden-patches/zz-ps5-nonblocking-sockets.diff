@@ -1,8 +1,62 @@
+diff --git a/src/core/hle/service/ssl/ssl_backend_openssl.cpp b/src/core/hle/service/ssl/ssl_backend_openssl.cpp
+index 435ada8..fb0176b 100644
+--- a/src/core/hle/service/ssl/ssl_backend_openssl.cpp
++++ b/src/core/hle/service/ssl/ssl_backend_openssl.cpp
+@@ -31,6 +31,10 @@ namespace Service::SSL {
+ // namespace is also named `SSL`.
+ using ::SSL;
+ 
++#ifdef __PROSPERO__
++extern "C" const char* sceKernelGetFsSandboxRandomWord();
++#endif
++
+ namespace {
+ 
+ std::once_flag one_time_init_flag;
+@@ -446,6 +450,18 @@ void OneTimeInit() {
+         return;
+     }
+ 
++#ifdef __PROSPERO__
++    // OpenSSL's default paths do not exist on the console: use the system's certificate list.
++    if (!SSL_CTX_load_verify_locations(ssl_ctx, "/system/common/cert/CA_LIST.cer", nullptr)) {
++        const char* word = sceKernelGetFsSandboxRandomWord();
++        const std::string path = std::string{"/"} + (word ? word : "") + "/common/cert/CA_LIST.cer";
++        if (!SSL_CTX_load_verify_locations(ssl_ctx, path.c_str(), nullptr)) {
++            LOG_ERROR(Service_SSL, "The console's certificate list could not be read");
++        }
++        ERR_clear_error();
++    }
++#endif
++
+     OneTimeInitLogFile();
+ 
+     if (!OneTimeInitBIO()) {
 diff --git a/src/core/internal_network/network.cpp b/src/core/internal_network/network.cpp
-index 01d37fb..164dcab 100644
+index 01d37fb..60cdd29 100644
 --- a/src/core/internal_network/network.cpp
 +++ b/src/core/internal_network/network.cpp
-@@ -251,6 +251,11 @@ linger MakeLinger(bool enable, u32 linger_value) {
+@@ -12,6 +12,19 @@
+ 
+ #include "common/error.h"
+ 
++#ifdef __PROSPERO__
++#include <cstdlib>
++// The console's own name lookup: its libc getaddrinfo does not resolve names in this app.
++extern "C" {
++int sceNetPoolCreate(const char* name, int size, int flags);
++int sceNetPoolDestroy(int pool);
++int sceNetResolverCreate(const char* name, int pool, int flags);
++int sceNetResolverStartNtoa(int resolver, const char* hostname, struct in_addr* address,
++                            int timeout_us, int retries, int flags);
++int sceNetResolverDestroy(int resolver);
++}
++#endif
++
+ #ifdef _WIN32
+ #include <winsock2.h>
+ #include <ws2tcpip.h>
+@@ -251,6 +264,11 @@ linger MakeLinger(bool enable, u32 linger_value) {
  }
  
  bool EnableNonBlock(int fd, bool enable) {
@@ -14,3 +68,40 @@ index 01d37fb..164dcab 100644
      int flags = fcntl(fd, F_GETFL);
      if (flags == -1) {
          return false;
+@@ -735,6 +753,36 @@ u32 IPv4AddressToInteger(IPv4Address ip_addr) {
+ 
+ std::variant<std::vector<AddrInfo>, GetAddrInfoError> GetAddressInfo(
+     const std::string& host, const std::optional<std::string>& service) {
++#ifdef __PROSPERO__
++    {
++        in_addr address{};
++        bool found = inet_pton(AF_INET, host.c_str(), &address) == 1;
++        if (!found) {
++            const int pool = sceNetPoolCreate("eden_dns", 16 * 1024, 0);
++            if (pool >= 0) {
++                const int resolver = sceNetResolverCreate("eden_dns", pool, 0);
++                if (resolver >= 0) {
++                    found = sceNetResolverStartNtoa(resolver, host.c_str(), &address, 5000000, 2, 0) >= 0;
++                    sceNetResolverDestroy(resolver);
++                }
++                sceNetPoolDestroy(pool);
++            }
++        }
++        if (!found) {
++            return TranslateGetAddrInfoErrorFromNative(EAI_NONAME);
++        }
++        sockaddr_in native{};
++        native.sin_family = AF_INET;
++        native.sin_addr = address;
++        native.sin_port = htons(static_cast<u16>(service ? std::atoi(service->c_str()) : 0));
++        AddrInfo out{};
++        out.family = TranslateDomainFromNative(AF_INET);
++        out.socket_type = TranslateTypeFromNative(SOCK_STREAM);
++        out.protocol = TranslateProtocolFromNative(IPPROTO_TCP);
++        out.addr = TranslateToSockAddrIn(native, sizeof(native));
++        return std::vector<AddrInfo>{out};
++    }
++#endif
+     addrinfo hints{};
+     hints.ai_family = AF_INET; // Switch only supports IPv4.
+     addrinfo* addrinfo;
