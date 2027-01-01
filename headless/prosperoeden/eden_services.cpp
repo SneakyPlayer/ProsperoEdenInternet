@@ -23,6 +23,9 @@
 #include "video_core/post_processing/fx_preset.h"
 #include "../system_keyboard.h"
 #include "common/string_util.h"
+#include "common/uuid.h"
+#include <fstream>
+#include <iterator>
 
 #include <algorithm>
 #include <stdexcept>
@@ -943,6 +946,55 @@ bool EdenServices::set_profile_name(int index, const std::string& text) {
     if (!Eden::Profiles::Write(list)) return false;
     KeepSaveSyncFile(list);
     return true;
+}
+
+std::optional<std::string> EdenServices::change_profile_picture(int index, int step) {
+    namespace fs = std::filesystem;
+    const auto list = Eden::Profiles::Read();
+    if (index < 0 || index >= static_cast<int>(list.size())) return std::nullopt;
+    std::error_code error;
+    const fs::path folder = fs::path(Eden::kDataDir) / "avatars";
+    fs::create_directories(folder, error);
+    const auto load = [](const fs::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    // JPEG only, and not a huge one: the game is handed what this file holds.
+    std::vector<std::string> names;
+    if (DIR* directory = opendir(folder.c_str())) {
+        while (const dirent* entry = readdir(directory)) {
+            const std::string name = entry->d_name;
+            std::string lower = name;
+            for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (name.front() == '.' || !(lower.ends_with(".jpg") || lower.ends_with(".jpeg"))) continue;
+            struct stat facts {};
+            if (stat((folder / name).c_str(), &facts) != 0 || facts.st_size > 4 * 1024 * 1024) continue;
+            if (load(folder / name).starts_with("\xFF\xD8\xFF")) names.push_back(name);
+        }
+        closedir(directory);
+    }
+    if (names.empty()) return std::nullopt;
+    std::sort(names.begin(), names.end());
+
+    // Where Eden's account service looks for a user's picture.
+    Common::UUID uuid{};
+    std::memcpy(&uuid, list[static_cast<std::size_t>(index)].id.data(), 16);
+    const fs::path target = fs::path(Eden::Profiles::File()).parent_path() / (uuid.FormattedString() + ".jpg");
+    const std::string now = load(target);
+    int at = 0; // 0: the default picture, then the files
+    for (std::size_t n = 0; n < names.size(); ++n)
+        if (!now.empty() && load(folder / names[n]) == now) at = static_cast<int>(n) + 1;
+    const int count = static_cast<int>(names.size()) + 1;
+    at = (at + (step < 0 ? count - 1 : 1)) % count;
+    if (at == 0) {
+        fs::remove(target, error);
+        return error ? std::nullopt : std::optional<std::string>{std::string{}};
+    }
+    const std::string& name = names[static_cast<std::size_t>(at - 1)];
+    const std::string picture = load(folder / name);
+    std::ofstream out(target, std::ios::binary | std::ios::trunc);
+    if (!out.write(picture.data(), static_cast<std::streamsize>(picture.size())) || !out.flush()) return std::nullopt;
+    return name;
 }
 
 bool EdenServices::remove_profile(int index) {

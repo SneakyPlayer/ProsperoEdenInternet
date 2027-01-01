@@ -78,6 +78,7 @@ public:
     bool rename_profile(int index, int step) override;
     std::optional<std::string> profile_name_text(const std::string&, const std::atomic<bool>&) override;
     bool set_profile_name(int index, const std::string& name) override;
+    std::optional<std::string> change_profile_picture(int index, int step) override;
     bool remove_profile(int index) override;
 
     bool save_transfer_available() override;
