@@ -1,3 +1,17 @@
+diff --git a/src/core/hle/service/ssl/ssl.cpp b/src/core/hle/service/ssl/ssl.cpp
+index 999efd4..be89950 100644
+--- a/src/core/hle/service/ssl/ssl.cpp
++++ b/src/core/hle/service/ssl/ssl.cpp
+@@ -202,7 +202,8 @@ private:
+                 return ResultInvalidSocket;
+             }
+             socket = std::move(*sock);
+-            backend->SetSocket(std::move(socket));
++            // Keep our own reference: the handshake and SetIoMode check for it.
++            backend->SetSocket(socket);
+             return ResultSuccess;
+         }
+         LOG_ERROR(Service_SSL, "Failed to duplicate socket with fd {}", in_fd);
 diff --git a/src/core/hle/service/ssl/ssl_backend_openssl.cpp b/src/core/hle/service/ssl/ssl_backend_openssl.cpp
 index 435ada8..fb0176b 100644
 --- a/src/core/hle/service/ssl/ssl_backend_openssl.cpp
